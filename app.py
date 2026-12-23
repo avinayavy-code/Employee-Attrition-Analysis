@@ -3,6 +3,9 @@ import streamlit as st
 import pandas as pd
 import matplotlib.pyplot as plt
 import joblib
+import os
+
+# ---------------- PAGE CONFIGURATION ----------------
 
 st.set_page_config(
     page_title="Employee Attrition Analysis",
@@ -10,22 +13,119 @@ st.set_page_config(
     layout="wide"
 )
 
+# ---------------- BLACK THEME CSS ----------------
+
+st.markdown("""
+<style>
+.stApp,
+[data-testid="stAppViewContainer"],
+[data-testid="stMain"] {
+    background-color: #000000 !important;
+    color: #ffffff !important;
+}
+
+[data-testid="stHeader"] {
+    background-color: #000000 !important;
+}
+
+[data-testid="stSidebar"] {
+    background-color: #101010 !important;
+}
+
+[data-testid="stSidebar"] * {
+    color: #ffffff !important;
+}
+
+.stMarkdown h1,
+.stMarkdown h2,
+.stMarkdown h3,
+[data-testid="stHeading"] {
+    color: #ffffff !important;
+}
+
+.stMarkdown p,
+.stMarkdown li,
+label {
+    color: #e5e5e5 !important;
+}
+
+div[data-testid="stMetric"] {
+    background: linear-gradient(135deg, #111827, #172554);
+    padding: 18px;
+    border-radius: 12px;
+    border: 1px solid #2563eb;
+}
+
+div[data-testid="stMetricLabel"],
+div[data-testid="stMetricValue"],
+div[data-testid="stMetricDelta"] {
+    color: #ffffff !important;
+}
+
+.stButton button {
+    background: linear-gradient(90deg, #2563eb, #7c3aed);
+    color: white !important;
+    border: none;
+    border-radius: 8px;
+    font-weight: bold;
+}
+
+.stButton button:hover {
+    background: #1d4ed8;
+    color: white !important;
+}
+
+input, textarea {
+    background-color: #171717 !important;
+    color: white !important;
+}
+
+[data-baseweb="select"] > div {
+    background-color: #171717 !important;
+    color: white !important;
+}
+
+[data-testid="stDataFrame"] {
+    border: 1px solid #333333;
+    border-radius: 10px;
+}
+
+hr {
+    border-color: #333333;
+}
+
+</style>
+""", unsafe_allow_html=True)
+
+
+# ---------------- LOAD DATA ----------------
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+DATA_PATH = os.path.join(
+    BASE_DIR, "Dataset", "employee_dataset.csv"
+)
+
+MODEL_PATH = os.path.join(
+    BASE_DIR, "Models", "attrition_model.pkl"
+)
 
 @st.cache_data
 def load_data():
-    return pd.read_csv("Dataset/employee_dataset.csv")
+    data = pd.read_csv(DATA_PATH)
+    return data
+
+try:
+    df = load_data()
+except Exception as e:
+    st.error(f"Unable to load dataset: {e}")
+    st.stop()
 
 
-@st.cache_resource
-def load_model():
-    return joblib.load("Models/attrition_model.pkl")
-
-
-df = load_data()
-model = load_model()
-
+# ---------------- COMMON FUNCTIONS ----------------
 
 def calculate_attrition(data, column):
+
     result = data.groupby(column, observed=True).agg(
         Total_Employees=("Attrition", "size"),
         Employees_Left=("Attrition", lambda x: (x == "Yes").sum())
@@ -39,29 +139,66 @@ def calculate_attrition(data, column):
     return result.round(2)
 
 
+def style_chart(fig, ax, title):
+
+    fig.patch.set_facecolor("#000000")
+    ax.set_facecolor("#111111")
+
+    ax.set_title(
+        title,
+        color="white",
+        fontsize=14,
+        fontweight="bold"
+    )
+
+    ax.tick_params(colors="white")
+
+    ax.xaxis.label.set_color("white")
+    ax.yaxis.label.set_color("white")
+
+    for spine in ax.spines.values():
+        spine.set_color("#444444")
+
+    ax.grid(
+        axis="y",
+        color="#333333",
+        linestyle="--",
+        alpha=0.5
+    )
+
+    fig.tight_layout()
+
+
 def show_factor_analysis(data, column, title):
+
     result = calculate_attrition(data, column)
 
     st.subheader(title)
 
-    display_result = result.rename(columns={
-        "Total_Employees": "Total Employees",
-        "Employees_Left": "Employees Left",
-        "Attrition_Rate": "Attrition Rate (%)"
-    })
+    display_result = result.reset_index()
 
-    st.dataframe(display_result, use_container_width=True)
+    st.dataframe(
+        display_result.rename(columns={
+            "Attrition_Rate": "Attrition Rate (%)"
+        }),
+        use_container_width=True,
+        hide_index=True
+    )
 
     fig, ax = plt.subplots(figsize=(9, 4))
+
     ax.bar(
-        result.index.astype(str),
-        result["Attrition_Rate"]
+        display_result[column].astype(str),
+        display_result["Attrition_Rate"],
+        color="#38bdf8"
     )
-    ax.set_title(title)
-    ax.set_ylabel("Attrition Rate (%)")
+
     ax.set_xlabel(column)
-    plt.xticks(rotation=30, ha="right")
-    plt.tight_layout()
+    ax.set_ylabel("Attrition Rate (%)")
+
+    plt.xticks(rotation=25, ha="right")
+
+    style_chart(fig, ax, title)
 
     st.pyplot(fig)
     plt.close(fig)
@@ -69,10 +206,14 @@ def show_factor_analysis(data, column, title):
     return result
 
 
-st.sidebar.title("Employee Attrition Analysis")
+# ---------------- SIDEBAR ----------------
+
+st.sidebar.title("📊 HR Analytics")
+
+st.sidebar.markdown("---")
 
 page = st.sidebar.radio(
-    "Select Page",
+    "Navigation",
     [
         "Root Cause Analysis",
         "Dashboard",
@@ -83,498 +224,515 @@ page = st.sidebar.radio(
     ]
 )
 
+st.sidebar.markdown("---")
+st.sidebar.info("Employee Attrition Analysis System")
 
-# ROOT CAUSE ANALYSIS
+
+# ==================================================
+# 1. ROOT CAUSE ANALYSIS
+# ==================================================
 
 if page == "Root Cause Analysis":
 
-    st.title("🔍 Employee Attrition - Root Cause Analysis")
+    st.title("🔍 Root Cause Analysis")
 
     st.write(
-        "This page analyses employee data to identify factors "
-        "associated with employees leaving the company."
+        "Explore employee factors associated with attrition."
     )
 
     st.warning(
-        "The dataset records whether employees left or stayed. "
-        "It does not record their exact reasons for leaving. "
-        "These results show associations, not confirmed causes."
+        "This dataset shows patterns associated with employees leaving. "
+        "It does not directly record each employee's reason for leaving."
     )
 
-    total_employees = len(df)
-    employees_left = (df["Attrition"] == "Yes").sum()
-    attrition_rate = employees_left / total_employees * 100
+    st.markdown("---")
 
-    col1, col2, col3 = st.columns(3)
+    # Overtime
 
-    col1.metric("Total Employees", total_employees)
-    col2.metric("Employees Left", employees_left)
-    col3.metric("Attrition Rate", f"{attrition_rate:.2f}%")
-
-    st.divider()
-
-    st.header("1. Overtime Analysis")
     show_factor_analysis(
         df,
         "OverTime",
-        "Attrition Based on Overtime"
+        "Overtime vs Attrition"
     )
 
-    st.divider()
+    st.markdown("---")
 
-    st.header("2. Monthly Income Analysis")
+    # Monthly Income
 
-    salary_df = df.copy()
-
-    salary_df["Salary_Group"] = pd.cut(
-        salary_df["MonthlyIncome"],
+    df["IncomeGroup"] = pd.cut(
+        df["MonthlyIncome"],
         bins=[0, 3000, 6000, 10000, float("inf")],
         labels=["Low", "Medium", "High", "Very High"]
     )
 
     show_factor_analysis(
-        salary_df,
-        "Salary_Group",
-        "Attrition Based on Monthly Income"
+        df,
+        "IncomeGroup",
+        "Monthly Income vs Attrition"
     )
 
-    st.divider()
+    st.markdown("---")
 
-    st.header("3. Job Satisfaction Analysis")
+    # Job Satisfaction
+
     show_factor_analysis(
         df,
         "JobSatisfaction",
-        "Attrition Based on Job Satisfaction"
+        "Job Satisfaction vs Attrition"
     )
 
-    st.divider()
+    st.markdown("---")
 
-    st.header("4. Work-Life Balance Analysis")
+    # Work Life Balance
+
     show_factor_analysis(
         df,
         "WorkLifeBalance",
-        "Attrition Based on Work-Life Balance"
+        "Work Life Balance vs Attrition"
     )
 
-    st.divider()
+    st.markdown("---")
 
-    st.header("5. Years at Company Analysis")
+    # Years at Company
 
-    experience_df = df.copy()
-
-    experience_df["Experience_Group"] = pd.cut(
-        experience_df["YearsAtCompany"],
+    df["ExperienceGroup"] = pd.cut(
+        df["YearsAtCompany"],
         bins=[-1, 2, 5, 10, float("inf")],
         labels=["0-2 Years", "3-5 Years", "6-10 Years", "Above 10 Years"]
     )
 
     show_factor_analysis(
-        experience_df,
-        "Experience_Group",
-        "Attrition Based on Years at Company"
+        df,
+        "ExperienceGroup",
+        "Years at Company vs Attrition"
     )
 
-    st.divider()
+    st.markdown("---")
 
-    st.header("6. Years Since Last Promotion Analysis")
+    # Years Since Last Promotion
 
-    promotion_df = df.copy()
-
-    promotion_df["Promotion_Group"] = pd.cut(
-        promotion_df["YearsSinceLastPromotion"],
+    df["PromotionGroup"] = pd.cut(
+        df["YearsSinceLastPromotion"],
         bins=[-1, 1, 3, 5, float("inf")],
         labels=["0-1 Years", "2-3 Years", "4-5 Years", "Above 5 Years"]
     )
 
     show_factor_analysis(
-        promotion_df,
-        "Promotion_Group",
-        "Attrition Based on Years Since Last Promotion"
+        df,
+        "PromotionGroup",
+        "Promotion vs Attrition"
     )
 
-    st.divider()
+    st.markdown("---")
 
-    st.header("7. Environment Satisfaction Analysis")
+    # Environment Satisfaction
+
     show_factor_analysis(
         df,
         "EnvironmentSatisfaction",
-        "Attrition Based on Environment Satisfaction"
+        "Environment Satisfaction vs Attrition"
     )
 
-    st.divider()
+    st.markdown("---")
 
-    st.header("8. Relationship Satisfaction Analysis")
+    # Relationship Satisfaction
+
     show_factor_analysis(
         df,
         "RelationshipSatisfaction",
-        "Attrition Based on Relationship Satisfaction"
+        "Relationship Satisfaction vs Attrition"
     )
 
-    st.divider()
 
-    st.header("Key Findings")
-
-    factors = [
-        ("OverTime", "Overtime"),
-        ("Salary_Group", "Monthly Income"),
-        ("JobSatisfaction", "Job Satisfaction"),
-        ("WorkLifeBalance", "Work-Life Balance"),
-        ("Experience_Group", "Years at Company"),
-        ("Promotion_Group", "Years Since Last Promotion"),
-        ("EnvironmentSatisfaction", "Environment Satisfaction"),
-        ("RelationshipSatisfaction", "Relationship Satisfaction")
-    ]
-
-    finding_data = []
-
-    analysis_data = {
-        "OverTime": df,
-        "Salary_Group": salary_df,
-        "JobSatisfaction": df,
-        "WorkLifeBalance": df,
-        "Experience_Group": experience_df,
-        "Promotion_Group": promotion_df,
-        "EnvironmentSatisfaction": df,
-        "RelationshipSatisfaction": df
-    }
-
-    for column, label in factors:
-        result = calculate_attrition(
-            analysis_data[column],
-            column
-        )
-
-        valid_result = result.dropna(
-            subset=["Attrition_Rate"]
-        )
-
-        if not valid_result.empty:
-            highest_group = valid_result["Attrition_Rate"].idxmax()
-            highest_rate = valid_result.loc[
-                highest_group, "Attrition_Rate"
-            ]
-
-            finding_data.append({
-                "Factor": label,
-                "Group": str(highest_group),
-                "Attrition Rate (%)": highest_rate
-            })
-
-    findings_df = pd.DataFrame(finding_data)
-
-    st.dataframe(
-        findings_df,
-        use_container_width=True,
-        hide_index=True
-    )
-
-    st.divider()
-
-    st.header("Possible Retention Actions")
-
-    st.write("Companies can consider the following actions:")
-
-    st.markdown("""
-    - Review overtime and employee workloads.
-    - Provide fair salary and benefits.
-    - Improve employee satisfaction.
-    - Support a healthy work-life balance.
-    - Provide career growth and promotion opportunities.
-    - Improve the workplace environment.
-    - Build better relationships between managers and employees.
-    """)
-
-
-# DASHBOARD
+# ==================================================
+# 2. DASHBOARD
+# ==================================================
 
 elif page == "Dashboard":
 
     st.title("📊 Employee Attrition Dashboard")
 
-    total = len(df)
-    left = (df["Attrition"] == "Yes").sum()
-    stayed = (df["Attrition"] == "No").sum()
-    rate = left / total * 100
+    total_employees = len(df)
+
+    employees_left = (df["Attrition"] == "Yes").sum()
+
+    employees_stayed = (df["Attrition"] == "No").sum()
+
+    attrition_rate = (
+        employees_left / total_employees * 100
+    )
 
     col1, col2, col3, col4 = st.columns(4)
 
-    col1.metric("Total Employees", total)
-    col2.metric("Employees Left", left)
-    col3.metric("Employees Stayed", stayed)
-    col4.metric("Attrition Rate", f"{rate:.2f}%")
+    col1.metric("Total Employees", total_employees)
 
-    st.divider()
+    col2.metric("Employees Left", employees_left)
 
-    st.subheader("Overall Employee Attrition")
+    col3.metric("Employees Stayed", employees_stayed)
 
-    attrition_counts = df["Attrition"].value_counts()
+    col4.metric("Attrition Rate", f"{attrition_rate:.2f}%")
 
-    fig, ax = plt.subplots()
-    ax.bar(
-        attrition_counts.index,
-        attrition_counts.values
+    st.markdown("---")
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+
+        st.subheader("Employee Attrition")
+
+        fig, ax = plt.subplots(figsize=(6, 5))
+
+        ax.pie(
+            [employees_left, employees_stayed],
+            labels=["Left", "Stayed"],
+            autopct="%1.1f%%",
+            colors=["#ef4444", "#22c55e"],
+            textprops={"color": "white"}
+        )
+
+        fig.patch.set_facecolor("#000000")
+        ax.set_title("Employee Attrition Distribution", color="white")
+
+        st.pyplot(fig)
+        plt.close(fig)
+
+    with col2:
+
+        st.subheader("Department Distribution")
+
+        department_count = df["Department"].value_counts()
+
+        fig, ax = plt.subplots(figsize=(6, 5))
+
+        ax.bar(
+            department_count.index,
+            department_count.values,
+            color="#38bdf8"
+        )
+
+        ax.set_ylabel("Number of Employees")
+
+        style_chart(fig, ax, "Employees by Department")
+
+        st.pyplot(fig)
+        plt.close(fig)
+
+    st.markdown("---")
+
+    st.subheader("Attrition by Department")
+
+    department_result = calculate_attrition(
+        df, "Department"
     )
-    ax.set_xlabel("Attrition")
-    ax.set_ylabel("Number of Employees")
-    ax.set_title("Employees Left vs Stayed")
 
-    st.pyplot(fig)
-    plt.close(fig)
-
-    st.subheader("Department Distribution")
-
-    department_counts = df["Department"].value_counts()
-
-    fig, ax = plt.subplots()
-    ax.bar(
-        department_counts.index,
-        department_counts.values
+    st.dataframe(
+        department_result,
+        use_container_width=True
     )
-    ax.set_xlabel("Department")
-    ax.set_ylabel("Number of Employees")
-    ax.set_title("Employees by Department")
 
-    st.pyplot(fig)
-    plt.close(fig)
+    st.markdown("---")
 
-    st.subheader("Job Role Distribution")
+    st.subheader("Employee Dataset Preview")
 
-    jobrole_counts = df["JobRole"].value_counts()
-
-    fig, ax = plt.subplots(figsize=(10, 5))
-    ax.bar(
-        jobrole_counts.index,
-        jobrole_counts.values
+    st.dataframe(
+        df.head(10),
+        use_container_width=True
     )
-    ax.set_xlabel("Job Role")
-    ax.set_ylabel("Number of Employees")
-    ax.set_title("Employees by Job Role")
-    plt.xticks(rotation=30, ha="right")
-    plt.tight_layout()
-
-    st.pyplot(fig)
-    plt.close(fig)
 
 
-# DEPARTMENT ANALYSIS
+# ==================================================
+# 3. DEPARTMENT ANALYSIS
+# ==================================================
 
 elif page == "Department Analysis":
 
     st.title("🏢 Department Analysis")
 
-    result = calculate_attrition(df, "Department")
+    st.write(
+        "Analyze employee attrition across different departments."
+    )
 
-    st.subheader("Department-wise Attrition")
+    department_result = calculate_attrition(
+        df, "Department"
+    )
 
-    display_result = result.rename(columns={
-        "Total_Employees": "Total Employees",
-        "Employees_Left": "Employees Left",
-        "Attrition_Rate": "Attrition Rate (%)"
-    })
+    st.subheader("Department Attrition Details")
 
-    st.dataframe(display_result, use_container_width=True)
+    st.dataframe(
+        department_result,
+        use_container_width=True
+    )
 
-    fig, ax = plt.subplots()
+    st.markdown("---")
+
+    st.subheader("Department Attrition Rate")
+
+    fig, ax = plt.subplots(figsize=(9, 5))
 
     ax.bar(
-        result.index.astype(str),
-        result["Attrition_Rate"]
+        department_result.index.astype(str),
+        department_result["Attrition_Rate"],
+        color="#a78bfa"
     )
 
     ax.set_xlabel("Department")
     ax.set_ylabel("Attrition Rate (%)")
-    ax.set_title("Department-wise Attrition Rate")
+
+    style_chart(fig, ax, "Attrition Rate by Department")
 
     st.pyplot(fig)
     plt.close(fig)
 
+    st.markdown("---")
 
-# JOB ROLE ANALYSIS
+    highest_department = department_result[
+        "Attrition_Rate"
+    ].idxmax()
+
+    st.success(
+        f"Highest attrition rate department: {highest_department}"
+    )
+
+
+# ==================================================
+# 4. JOB ROLE ANALYSIS
+# ==================================================
 
 elif page == "Job Role Analysis":
 
     st.title("👨‍💼 Job Role Analysis")
 
-    result = calculate_attrition(df, "JobRole")
+    st.write(
+        "Understand attrition patterns across different job roles."
+    )
 
-    st.subheader("Job Role-wise Attrition")
+    job_result = calculate_attrition(
+        df, "JobRole"
+    )
 
-    display_result = result.rename(columns={
-        "Total_Employees": "Total Employees",
-        "Employees_Left": "Employees Left",
-        "Attrition_Rate": "Attrition Rate (%)"
-    })
+    st.subheader("Job Role Attrition Details")
 
-    st.dataframe(display_result, use_container_width=True)
+    st.dataframe(
+        job_result,
+        use_container_width=True
+    )
 
-    fig, ax = plt.subplots(figsize=(10, 5))
+    st.markdown("---")
+
+    st.subheader("Job Role Attrition Rate")
+
+    fig, ax = plt.subplots(figsize=(11, 5))
 
     ax.bar(
-        result.index.astype(str),
-        result["Attrition_Rate"]
+        job_result.index.astype(str),
+        job_result["Attrition_Rate"],
+        color="#38bdf8"
     )
 
     ax.set_xlabel("Job Role")
     ax.set_ylabel("Attrition Rate (%)")
-    ax.set_title("Job Role-wise Attrition Rate")
 
     plt.xticks(rotation=30, ha="right")
-    plt.tight_layout()
+
+    style_chart(fig, ax, "Attrition Rate by Job Role")
 
     st.pyplot(fig)
     plt.close(fig)
 
+    st.markdown("---")
 
-# EMPLOYEE PREDICTION
+    highest_role = job_result[
+        "Attrition_Rate"
+    ].idxmax()
+
+    st.success(
+        f"Highest attrition rate job role: {highest_role}"
+    )
+
+
+# ==================================================
+# 5. EMPLOYEE PREDICTION
+# ==================================================
 
 elif page == "Employee Prediction":
 
     st.title("🤖 Employee Attrition Prediction")
 
     st.write(
-        "Enter employee details to estimate the possibility "
-        "of employee attrition."
+        "Enter employee details to estimate the possibility of attrition."
     )
 
-    age = st.number_input(
-        "Age",
-        min_value=18,
-        max_value=60,
-        value=30
-    )
+    if not os.path.exists(MODEL_PATH):
 
-    department = st.selectbox(
-        "Department",
-        sorted(df["Department"].dropna().unique())
-    )
-
-    job_role = st.selectbox(
-        "Job Role",
-        sorted(df["JobRole"].dropna().unique())
-    )
-
-    monthly_income = st.number_input(
-        "Monthly Income",
-        min_value=1000,
-        max_value=20000,
-        value=5000
-    )
-
-    overtime = st.selectbox(
-        "OverTime",
-        ["Yes", "No"]
-    )
-
-    if st.button("Predict Attrition"):
-
-        prediction_df = df.drop(
-            columns=[
-                "Attrition",
-                "EmployeeCount",
-                "EmployeeNumber",
-                "Over18",
-                "StandardHours"
-            ],
-            errors="ignore"
+        st.error(
+            "Trained model not found. Please train the model first."
         )
 
-        input_data = {}
+    else:
 
-        for column in prediction_df.columns:
+        try:
+            model = joblib.load(MODEL_PATH)
 
-            if pd.api.types.is_numeric_dtype(prediction_df[column]):
-                input_data[column] = prediction_df[column].median()
-            else:
-                input_data[column] = prediction_df[column].mode()[0]
+            st.subheader("Employee Details")
 
-        input_data["Age"] = age
-        input_data["Department"] = department
-        input_data["JobRole"] = job_role
-        input_data["MonthlyIncome"] = monthly_income
-        input_data["OverTime"] = overtime
+            col1, col2 = st.columns(2)
 
-        input_df = pd.DataFrame([input_data])
+            with col1:
 
-        prediction = model.predict(input_df)[0]
-        probabilities = model.predict_proba(input_df)[0]
+                age = st.number_input(
+                    "Age",
+                    min_value=18,
+                    max_value=60,
+                    value=30
+                )
 
-        leave_probability = probabilities[1] * 100
-        stay_probability = probabilities[0] * 100
+                department = st.selectbox(
+                    "Department",
+                    sorted(df["Department"].dropna().unique())
+                )
 
-        st.subheader("Prediction Result")
+                job_role = st.selectbox(
+                    "Job Role",
+                    sorted(df["JobRole"].dropna().unique())
+                )
 
-        if prediction == 1:
-            st.error("The model predicts that this employee may leave.")
-        else:
-            st.success("The model predicts that this employee may stay.")
+            with col2:
 
-        col1, col2 = st.columns(2)
+                monthly_income = st.number_input(
+                    "Monthly Income",
+                    min_value=1000,
+                    max_value=20000,
+                    value=5000
+                )
 
-        col1.metric(
-            "Leave Probability",
-            f"{leave_probability:.2f}%"
-        )
+                overtime = st.selectbox(
+                    "OverTime",
+                    ["Yes", "No"]
+                )
 
-        col2.metric(
-            "Stay Probability",
-            f"{stay_probability:.2f}%"
-        )
+            st.markdown("---")
 
-        st.progress(int(round(leave_probability)))
+            if st.button("Predict Attrition", use_container_width=True):
 
-        st.warning(
-            "This is an educational model estimate, not a guarantee "
-            "of an employee's future decision."
-        )
+                # Start with a typical employee record.
+                # This keeps the other model features consistent
+                # with the training dataset.
+
+                prediction_df = df.drop(
+                    columns=[
+                        "Attrition",
+                        "EmployeeCount",
+                        "EmployeeNumber",
+                        "Over18",
+                        "StandardHours"
+                    ],
+                    errors="ignore"
+                )
+
+                employee = prediction_df.mode(
+                    dropna=False
+                ).iloc[[0]].copy()
+
+                employee["Age"] = age
+                employee["Department"] = department
+                employee["JobRole"] = job_role
+                employee["MonthlyIncome"] = monthly_income
+                employee["OverTime"] = overtime
+
+                prediction = model.predict(employee)[0]
+
+                if hasattr(model, "predict_proba"):
+
+                    probability = model.predict_proba(
+                        employee
+                    )[0]
+
+                    st.subheader("Prediction Result")
+
+                    # The training process maps No=0 and Yes=1.
+                    attrition_probability = probability[1] * 100
+
+                    st.metric(
+                        "Estimated Attrition Probability",
+                        f"{attrition_probability:.2f}%"
+                    )
+
+                if prediction == 1:
+
+                    st.error(
+                        "Prediction: Employee may leave the company."
+                    )
+
+                else:
+
+                    st.success(
+                        "Prediction: Employee is likely to stay."
+                    )
+
+                st.info(
+                    "This is an estimate from a machine learning model, "
+                    "not a guarantee of what an employee will do."
+                )
+
+        except Exception as e:
+
+            st.error(f"Prediction error: {e}")
 
 
-# ABOUT PROJECT
+# ==================================================
+# 6. ABOUT PROJECT
+# ==================================================
 
 elif page == "About Project":
 
-    st.title("📘 About the Project")
-
-    st.header("Employee Attrition Analysis - AI-Powered HR Analytics System")
-
-    st.write("""
-    Employee Attrition Analysis is a data analytics and machine learning
-    project.
-
-    The main aim is to analyse employee information, identify patterns
-    associated with attrition, and estimate whether an employee may leave
-    the company.
-    """)
-
-    st.subheader("Technologies Used")
+    st.title("ℹ️ About Project")
 
     st.markdown("""
+    ## Employee Attrition Analysis – AI-Powered HR Analytics System
+
+    ### Project Objective
+
+    The main objective of this project is to analyze employee
+    attrition and identify patterns associated with employees
+    leaving an organization.
+
+    ### Technologies Used
+
     - Python
     - Pandas
     - Matplotlib
     - Scikit-learn
     - Streamlit
     - Machine Learning
+
+    ### Main Features
+
+    1. Root Cause Analysis
+    2. Employee Attrition Dashboard
+    3. Department Analysis
+    4. Job Role Analysis
+    5. Employee Attrition Prediction
+
+    ### Machine Learning
+
+    Logistic Regression is used to predict employee attrition
+    based on employee details.
+
+    ### Dataset
+
+    IBM HR Analytics Employee Attrition Dataset.
+
+    ### Project Conclusion
+
+    This project helps explore employee attrition patterns
+    and provides an estimated prediction using machine learning.
+
+    **Note:** The dataset shows associations, not confirmed
+    reasons why individual employees leave.
     """)
 
-    st.subheader("Project Modules")
+    st.markdown("---")
 
-    st.markdown("""
-    1. Data Loading
-    2. Data Cleaning
-    3. Exploratory Data Analysis
-    4. Root Cause Analysis
-    5. Machine Learning Prediction
-    6. Interactive Dashboard
-    """)
+    st.subheader("Thank You!")
 
-    st.subheader("Project Objective")
-
-    st.write("""
-    To help understand employee attrition patterns and support
-    organisations in planning employee retention strategies.
-    """)
-
-    st.info(
-        "The dataset shows whether an employee left or stayed. "
-        "It does not directly provide the employee's actual reason for leaving."
-    )
+    st.write("Employee Attrition Analysis Project")
